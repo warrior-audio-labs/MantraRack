@@ -282,7 +282,7 @@ bool MantraSocketServer::start() {
 		if (fd == kMantraInvalidSocket)
 			return false;
 		int reuse = 1;
-		::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+		::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&reuse), sizeof(reuse));
 		sockaddr_in addr{};
 		addr.sin_family = AF_INET;
 		addr.sin_port = htons(static_cast<uint16_t>(port));
