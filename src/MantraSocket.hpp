@@ -8,6 +8,15 @@
 #include <thread>
 #include <atomic>
 
+#ifdef _WIN32
+#include <winsock2.h>
+using MantraSocketHandle = SOCKET;
+static const MantraSocketHandle kMantraInvalidSocket = INVALID_SOCKET;
+#else
+using MantraSocketHandle = int;
+static const MantraSocketHandle kMantraInvalidSocket = -1;
+#endif
+
 // Loopback WebSocket server speaking the Mantra Remote Script wire shape:
 // ports 39031 to 39038 on 127.0.0.1, JSON text messages, ping and pong.
 // Text messages other than ping (in practice, intent envelopes) are handed
@@ -42,7 +51,7 @@ struct MantraSocketServer {
 
 private:
 	struct Outgoing {
-		int fd = -1;
+		MantraSocketHandle fd = kMantraInvalidSocket;
 		unsigned long long generation = 0;
 		std::string text;
 	};
@@ -53,8 +62,8 @@ private:
 	std::atomic<bool> running_{false};
 	std::atomic<bool> connected_{false};
 	std::atomic<int> currentPort_{-1};
-	std::atomic<int> listenFd_{-1};
-	std::atomic<int> clientFd_{-1};
+	std::atomic<MantraSocketHandle> listenFd_{kMantraInvalidSocket};
+	std::atomic<MantraSocketHandle> clientFd_{kMantraInvalidSocket};
 	std::atomic<unsigned long long> generation_{0};
 
 	std::thread acceptThread_;
@@ -69,7 +78,7 @@ private:
 
 	void acceptLoop();
 	void sendLoop();
-	void handleConnection(int fd);
+	void handleConnection(MantraSocketHandle fd);
 	void handleMessage(const std::string& text);
-	void closeClientFd(int fd);
+	void closeClientFd(MantraSocketHandle fd);
 };

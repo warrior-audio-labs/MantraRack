@@ -1,11 +1,43 @@
 #include "MantraSocket.hpp"
 #include "plugin.hpp"
 
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#ifndef SHUT_RDWR
+#define SHUT_RDWR SD_BOTH
+#endif
+#else
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
+
+namespace {
+inline int mantraClose(MantraSocketHandle fd) {
+#ifdef _WIN32
+	return closesocket(fd);
+#else
+	return ::close(fd);
+#endif
+}
+inline bool mantraInterrupted() {
+#ifdef _WIN32
+	return WSAGetLastError() == WSAEINTR;
+#else
+	return errno == EINTR;
+#endif
+}
+inline int mantraPoll(pollfd* fds, unsigned long nfds, int timeout) {
+#ifdef _WIN32
+	return WSAPoll(fds, nfds, timeout);
+#else
+	return ::poll(fds, nfds, timeout);
+#endif
+}
+} // namespace
 
 #include <algorithm>
 #include <cerrno>
@@ -41,12 +73,12 @@ std::string trim(const std::string& s) {
 	return s.substr(start, end - start);
 }
 
-bool sendAll(int fd, const std::string& data) {
+bool sendAll(MantraSocketHandle fd, const std::string& data) {
 	size_t sent = 0;
 	while (sent < data.size()) {
 		ssize_t n = ::send(fd, data.data() + sent, data.size() - sent, 0);
 		if (n < 0) {
-			if (errno == EINTR)
+			if (mantraInterrupted())
 				continue;
 			return false;
 		}
@@ -59,14 +91,14 @@ bool sendAll(int fd, const std::string& data) {
 
 // Buffered socket reader, so handshake leftovers flow into frame parsing.
 struct ConnReader {
-	int fd = -1;
+	MantraSocketHandle fd = kMantraInvalidSocket;
 	std::string buffer;
 
 	bool fill() {
 		char chunk[4096];
 		ssize_t n = ::recv(fd, chunk, sizeof(chunk), 0);
 		if (n < 0) {
-			if (errno == EINTR)
+			if (mantraInterrupted())
 				return true;
 			return false;
 		}
@@ -234,11 +266,20 @@ bool MantraSocketServer::start() {
 	if (running_.load())
 		return true;
 
-	int fd = -1;
+#ifdef _WIN32
+	{
+		static std::once_flag wsaOnce;
+		std::call_once(wsaOnce, []() {
+			WSADATA wsa{};
+			WSAStartup(MAKEWORD(2, 2), &wsa);
+		});
+	}
+#endif
+	MantraSocketHandle fd = kMantraInvalidSocket;
 	int chosenPort = -1;
-	for (int port = kStartPort; port <= kEndPort && fd < 0; port++) {
+	for (int port = kStartPort; port <= kEndPort && fd == kMantraInvalidSocket; port++) {
 		fd = ::socket(AF_INET, SOCK_STREAM, 0);
-		if (fd < 0)
+		if (fd == kMantraInvalidSocket)
 			return false;
 		int reuse = 1;
 		::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
@@ -250,11 +291,11 @@ bool MantraSocketServer::start() {
 			chosenPort = port;
 		}
 		else {
-			::close(fd);
-			fd = -1;
+			mantraClose(fd);
+			fd = kMantraInvalidSocket;
 		}
 	}
-	if (fd < 0)
+	if (fd == kMantraInvalidSocket)
 		return false;
 
 	{
@@ -278,8 +319,8 @@ void MantraSocketServer::stop() {
 	}
 	running_.store(false);
 	connected_.store(false);
-	int listenFd = listenFd_.load();
-	if (listenFd >= 0)
+	MantraSocketHandle listenFd = listenFd_.load();
+	if (listenFd != kMantraInvalidSocket)
 		::shutdown(listenFd, SHUT_RDWR);
 	closeClientFd(clientFd_.load());
 	{
@@ -291,15 +332,15 @@ void MantraSocketServer::stop() {
 		acceptThread_.join();
 	if (sendThread_.joinable())
 		sendThread_.join();
-	listenFd_.store(-1);
+	listenFd_.store(kMantraInvalidSocket);
 	currentPort_.store(-1);
 }
 
 bool MantraSocketServer::sendText(const std::string& text) {
 	if (!running_.load() || !connected_.load())
 		return false;
-	int fd = clientFd_.load();
-	if (fd < 0)
+	MantraSocketHandle fd = clientFd_.load();
+	if (fd == kMantraInvalidSocket)
 		return false;
 	{
 		std::lock_guard<std::mutex> lock(outMutex_);
@@ -319,14 +360,14 @@ bool MantraSocketServer::sendText(const std::string& text) {
 	return true;
 }
 
-void MantraSocketServer::closeClientFd(int fd) {
-	if (fd < 0)
+void MantraSocketServer::closeClientFd(MantraSocketHandle fd) {
+	if (fd == kMantraInvalidSocket)
 		return;
 	if (clientFd_.load() == fd) {
-		clientFd_.store(-1);
+		clientFd_.store(kMantraInvalidSocket);
 		connected_.store(false);
 		::shutdown(fd, SHUT_RDWR);
-		::close(fd);
+		mantraClose(fd);
 	}
 }
 
@@ -372,21 +413,21 @@ void MantraSocketServer::sendLoop() {
 }
 
 void MantraSocketServer::acceptLoop() {
-	int fd = listenFd_.load();
+	MantraSocketHandle fd = listenFd_.load();
 	while (running_.load()) {
 		pollfd pfd{};
 		pfd.fd = fd;
 		pfd.events = POLLIN;
-		int ready = ::poll(&pfd, 1, 200);
+		int ready = mantraPoll(&pfd, 1, 200);
 		if (ready <= 0)
 			continue;
-		int client = ::accept(fd, nullptr, nullptr);
-		if (client < 0)
+		MantraSocketHandle client = ::accept(fd, nullptr, nullptr);
+		if (client == kMantraInvalidSocket)
 			continue;
 		handleConnection(client);
 	}
-	if (fd >= 0)
-		::close(fd);
+	if (fd != kMantraInvalidSocket)
+		mantraClose(fd);
 }
 
 void MantraSocketServer::handleMessage(const std::string& text) {
@@ -411,13 +452,18 @@ void MantraSocketServer::handleMessage(const std::string& text) {
 	json_decref(rootJ);
 }
 
-void MantraSocketServer::handleConnection(int fd) {
+void MantraSocketServer::handleConnection(MantraSocketHandle fd) {
 	clientFd_.store(fd);
 	unsigned long long generation = generation_.fetch_add(1) + 1;
 
+#ifdef _WIN32
+	DWORD timeoutMs = 5000;
+	::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeoutMs), sizeof(timeoutMs));
+#else
 	struct timeval timeout{};
 	timeout.tv_sec = 5;
 	::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+#endif
 
 	ConnReader reader;
 	reader.fd = fd;
@@ -460,9 +506,14 @@ void MantraSocketServer::handleConnection(int fd) {
 		return;
 	}
 
+#ifdef _WIN32
+	DWORD noTimeoutMs = 0;
+	::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&noTimeoutMs), sizeof(noTimeoutMs));
+#else
 	struct timeval noTimeout{};
 	noTimeout.tv_sec = 0;
 	::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &noTimeout, sizeof(noTimeout));
+#endif
 
 	connected_.store(true);
 	INFO("Mantra Rack: client connected on port %d", currentPort_.load());

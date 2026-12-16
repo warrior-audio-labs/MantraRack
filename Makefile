@@ -10,4 +10,8 @@ DISTRIBUTABLES += res LICENSE.txt
 
 FLAGS += -Wall -Wextra -Wno-unused-parameter
 
+ifdef ARCH_WIN
+LDFLAGS += -lws2_32
+endif
+
 include $(RACK_DIR)/plugin.mk
