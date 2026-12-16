@@ -10,8 +10,10 @@ DISTRIBUTABLES += res LICENSE.txt
 
 FLAGS += -Wall -Wextra -Wno-unused-parameter
 
+
+include $(RACK_DIR)/plugin.mk
+
+# Winsock2 (after the SDK include, where ARCH_WIN is defined)
 ifdef ARCH_WIN
 LDFLAGS += -lws2_32
 endif
-
-include $(RACK_DIR)/plugin.mk
