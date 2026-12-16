@@ -1,0 +1,26 @@
+{
+  "slug": "MantraRack",
+  "name": "Mantra Rack",
+  "version": "2.0.0",
+  "license": "GPL-3.0-or-later",
+  "brand": "Warrior Audio Labs",
+  "description": "Shares Rack module, parameter, port, and cable facts with Mantra over a localhost connection, and carries out voice control commands through Rack undo history.",
+  "author": "Mantra Rack contributors",
+  "authorEmail": "",
+  "authorUrl": "https://github.com/jbflow/mantra",
+  "pluginUrl": "https://github.com/jbflow/mantra",
+  "manualUrl": "https://github.com/jbflow/mantra",
+  "sourceUrl": "https://github.com/jbflow/mantra",
+  "donateUrl": "",
+  "changelogUrl": "",
+  "modules": [
+    {
+      "slug": "MantraRack",
+      "name": "Mantra Rack",
+      "description": "Connects this rack to Mantra for describing and controlling modules by voice.",
+      "tags": [
+        "Utility"
+      ]
+    }
+  ]
+}

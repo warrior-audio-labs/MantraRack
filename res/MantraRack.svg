@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40.64mm" height="128.5mm" viewBox="0 0 40.64 128.5">
+  <rect width="40.64" height="128.5" fill="#e6e6e6"/>
+  <rect x="0.75" y="0.75" width="39.14" height="127" fill="none" stroke="#333333" stroke-width="0.5"/>
+  <text x="20.32" y="9" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="4.2" font-weight="bold" fill="#222222">Mantra Rack</text>
+  <text x="20.32" y="22" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="3.4" fill="#222222">Connection</text>
+  <text x="20.32" y="48" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="3.4" fill="#222222">Status</text>
+</svg>

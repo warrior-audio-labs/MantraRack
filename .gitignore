@@ -1,0 +1,8 @@
+# Build artefacts (never committed)
+build/
+dep/
+deps/
+dist/
+plugin.dylib
+*.vcvplugin
+.DS_Store
